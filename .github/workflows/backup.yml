@@ -21,13 +21,13 @@ jobs:
   backup:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Check setup
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           BACKUP_PASSWORD: ${{ secrets.BACKUP_PASSWORD }}
         run: scripts/ci/prepare.sh --need-backup-password
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
@@ -41,7 +41,7 @@ jobs:
           echo "STAMP=$stamp" >> "$GITHUB_ENV"
           scripts/ci/backup-encrypted.sh "griff-credits-backup-$stamp.json.enc"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: griff-credits-backup-${{ env.STAMP }}
           path: griff-credits-backup-${{ env.STAMP }}.json.enc

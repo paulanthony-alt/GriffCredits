@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { formatCredits, MAX_TRANSACTION_CENTS, parseCreditsToCents, sanitizeCreditsInput } from "../money";
+import { findSameName, nameCounts, nameKey } from "../names";
 import { creditTotals } from "../totals";
 import { adjustCredits, createCustomer, friendlyError, undoTransaction, updateCustomer, watchCustomers } from "../services";
 import type { CreditTransaction, Customer } from "../types";
@@ -25,6 +26,8 @@ export default function CustomersView({ staffNames, isAdmin }: { staffNames: Map
   const selected = customers?.find((c) => c.id === selectedId) ?? null;
   // Across all customers, not just the search results. Updates live as anyone loads or spends.
   const totals = useMemo(() => (customers ? creditTotals(customers) : null), [customers]);
+  // How many customers share each name, so look-alikes can be flagged.
+  const sameNames = useMemo(() => nameCounts(customers ?? []), [customers]);
 
   return (
     <main className="container split">
@@ -47,6 +50,7 @@ export default function CustomersView({ staffNames, isAdmin }: { staffNames: Map
         </div>
         {showAdd && (
           <AddCustomerForm
+            customers={customers ?? []}
             onDone={(id) => {
               setShowAdd(false);
               setSelectedId(id);
@@ -64,6 +68,9 @@ export default function CustomersView({ staffNames, isAdmin }: { staffNames: Map
                 <span>
                   {c.name}
                   {c.notes && <span className="muted small"> · {c.notes}</span>}
+                  {(sameNames.get(nameKey(c.name)) ?? 0) > 1 && (
+                    <span className="dup-tag">{sameNames.get(nameKey(c.name))} with this name</span>
+                  )}
                 </span>
                 <span className="customer-balance">{formatCredits(c.balanceCents)}</span>
               </button>
@@ -74,7 +81,13 @@ export default function CustomersView({ staffNames, isAdmin }: { staffNames: Map
 
       <section className="card">
         {selected ? (
-          <CustomerDetail key={selected.id} customer={selected} staffNames={staffNames} />
+          <CustomerDetail
+            key={selected.id}
+            customer={selected}
+            customers={customers ?? []}
+            staffNames={staffNames}
+            onOpenCustomer={setSelectedId}
+          />
         ) : (
           <p className="muted">Select a customer to load or spend credits.</p>
         )}
@@ -111,7 +124,17 @@ function ReportButton({ staffNames }: { staffNames: Map<string, string> }) {
   );
 }
 
-function CustomerDetail({ customer, staffNames }: { customer: Customer; staffNames: Map<string, string> }) {
+function CustomerDetail({
+  customer,
+  customers,
+  staffNames,
+  onOpenCustomer,
+}: {
+  customer: Customer;
+  customers: Customer[];
+  staffNames: Map<string, string>;
+  onOpenCustomer: (id: string) => void;
+}) {
   const [amount, setAmount] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
@@ -172,7 +195,16 @@ function CustomerDetail({ customer, staffNames }: { customer: Customer; staffNam
         </div>
       </div>
 
-      {editing && <EditCustomerForm customer={customer} onDone={() => setEditing(false)} />}
+      {!editing && !customer.notes && findSameName(customers, customer.name, customer.id).length > 0 && (
+        <div className="dup-warning" role="note">
+          <strong>Another customer has the same name.</strong> Add a note so staff can tell them apart.{" "}
+          <button className="link" onClick={() => setEditing(true)}>Add a note</button>
+        </div>
+      )}
+
+      {editing && (
+        <EditCustomerForm customer={customer} customers={customers} onOpen={onOpenCustomer} onDone={() => setEditing(false)} />
+      )}
 
       <form className="adjust" onSubmit={(e) => apply(-1, e)}>
         <label>
@@ -201,16 +233,78 @@ function CustomerDetail({ customer, staffNames }: { customer: Customer; staffNam
   );
 }
 
-function AddCustomerForm({ onDone }: { onDone: (id: string) => void }) {
+/**
+ * Shown when a name is already taken: lists the existing customers so staff can
+ * open the right one, or tell the new person apart with a note.
+ */
+function SameNameWarning({ name, matches, onOpen }: { name: string; matches: Customer[]; onOpen?: (id: string) => void }) {
+  return (
+    <div className="dup-warning" role="alert">
+      <strong>
+        {matches.length === 1 ? "There's already a customer" : `There are already ${matches.length} customers`} named “{name.trim()}”.
+      </strong>
+      <ul className="dup-list">
+        {matches.map((m) => (
+          <li key={m.id}>
+            <span>
+              {m.name} <span className="muted">· {m.notes || "no notes"}</span>
+            </span>
+            <span className="dup-actions">
+              <span className="customer-balance">{formatCredits(m.balanceCents)}</span>
+              {onOpen && (
+                <button type="button" className="ghost" onClick={() => onOpen(m.id)}>Open</button>
+              )}
+            </span>
+          </li>
+        ))}
+      </ul>
+      <p className="small">
+        If this is a different person, add a note so staff can tell them apart (e.g. “phone ends 042”), then save again.
+      </p>
+    </div>
+  );
+}
+
+/**
+ * Duplicate-name check shared by the add and edit forms. The first save with a
+ * name that's already taken shows the warning; saving again needs a note that
+ * differs from the existing customers' notes.
+ */
+function useSameNameCheck(customers: Customer[], name: string, notes: string, excludeId?: string, unchangedName?: string) {
+  const [warnedFor, setWarnedFor] = useState<string | null>(null);
+  const key = nameKey(name);
+  const matches = key && key !== (unchangedName ? nameKey(unchangedName) : null) ? findSameName(customers, name, excludeId) : [];
+  const warned = matches.length > 0 && warnedFor === key;
+
+  /** Returns an error to show, "warn" to show the warning first, or null to go ahead. */
+  function check(): string | "warn" | null {
+    if (matches.length === 0) return null;
+    if (!warned) {
+      setWarnedFor(key);
+      return "warn";
+    }
+    const note = nameKey(notes);
+    if (!note) return "Add a note so staff can tell this customer apart from the one(s) above.";
+    if (matches.some((m) => nameKey(m.notes) === note)) return "That note is the same as an existing customer's. Use something that tells them apart.";
+    return null;
+  }
+  return { matches, warned, check };
+}
+
+function AddCustomerForm({ customers, onDone }: { customers: Customer[]; onDone: (id: string) => void }) {
   const [name, setName] = useState("");
   const [notes, setNotes] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const same = useSameNameCheck(customers, name, notes);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    setBusy(true);
     setError("");
+    const problem = same.check();
+    if (problem === "warn") return;
+    if (problem) return setError(problem);
+    setBusy(true);
     try {
       onDone(await createCustomer(name, notes));
     } catch (err) {
@@ -225,28 +319,44 @@ function AddCustomerForm({ onDone }: { onDone: (id: string) => void }) {
         Name
         <input value={name} onChange={(e) => setName(e.target.value)} maxLength={64} required />
       </label>
+      {same.warned && <SameNameWarning name={name} matches={same.matches} onOpen={onDone} />}
       <label>
-        Notes (optional)
+        {same.warned ? "Note (required: how to tell them apart)" : "Notes (optional)"}
         <input value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={200} placeholder="e.g. darts team, phone ends 123" />
       </label>
       {error && <p className="error">{error}</p>}
       <button type="submit" className="primary" disabled={busy}>
-        {busy ? "Adding…" : "Add customer"}
+        {busy ? "Adding…" : same.warned ? "Add as a different person" : "Add customer"}
       </button>
     </form>
   );
 }
 
-function EditCustomerForm({ customer, onDone }: { customer: Customer; onDone: () => void }) {
+function EditCustomerForm({
+  customer,
+  customers,
+  onOpen,
+  onDone,
+}: {
+  customer: Customer;
+  customers: Customer[];
+  onOpen: (id: string) => void;
+  onDone: () => void;
+}) {
   const [name, setName] = useState(customer.name);
   const [notes, setNotes] = useState(customer.notes);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // Only renaming triggers the check; adding a note to an existing look-alike doesn't.
+  const same = useSameNameCheck(customers, name, notes, customer.id, customer.name);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    setBusy(true);
     setError("");
+    const problem = same.check();
+    if (problem === "warn") return;
+    if (problem) return setError(problem);
+    setBusy(true);
     try {
       await updateCustomer(customer.id, name, notes);
       onDone();
@@ -262,12 +372,13 @@ function EditCustomerForm({ customer, onDone }: { customer: Customer; onDone: ()
         Name
         <input value={name} onChange={(e) => setName(e.target.value)} maxLength={64} required />
       </label>
+      {same.warned && <SameNameWarning name={name} matches={same.matches} onOpen={onOpen} />}
       <label>
-        Notes
+        {same.warned ? "Note (required: how to tell them apart)" : "Notes"}
         <input value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={200} />
       </label>
       {error && <p className="error">{error}</p>}
-      <button type="submit" className="primary" disabled={busy}>Save</button>
+      <button type="submit" className="primary" disabled={busy}>{same.warned ? "Save anyway" : "Save"}</button>
     </form>
   );
 }

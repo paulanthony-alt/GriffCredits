@@ -7,7 +7,10 @@ take credits off as they spend. Customers don't sign in (yet). See
 
 **Roles**
 
-- **Staff**: add customers, edit their details, load and spend credits.
+- **Staff**: add customers, edit their details, load and spend credits. Adding
+  or renaming a customer to a name that's already taken (ignoring capitals,
+  accents and spacing) shows the existing match and requires a note to tell
+  them apart; look-alike names are tagged in the list (`src/names.ts`).
 - **Admin**: everything staff can do, plus add and remove staff accounts.
 
 The Customers screen shows the **total credits out there** (the sum of every
@@ -75,7 +78,7 @@ restore and download steps: [SETUP.md, section 9](SETUP.md#9-turn-on-backups-wee
 
 ### 1. Run locally with the Firebase emulators (no Firebase project needed)
 
-Requires Node 20+ and Java (for the emulators).
+Requires Node 22+ and Java 21+ (for the emulators).
 
 ```bash
 npm install
