@@ -221,7 +221,7 @@ is registered.
 
 ## Deploying from your own computer instead (optional)
 
-If you'd rather not use GitHub Actions, you need Node.js 20+:
+If you'd rather not use GitHub Actions, you need Node.js 22+:
 
 ```bash
 npm install

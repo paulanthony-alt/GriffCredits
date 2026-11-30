@@ -39,20 +39,20 @@ jobs:
             exit 1
           fi
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Check setup
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           BACKUP_PASSWORD: ${{ secrets.BACKUP_PASSWORD }}
         run: scripts/ci/prepare.sh --need-backup-password
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
       - run: npm ci
 
       - name: Download the chosen backup
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           run-id: ${{ inputs.backup_run_id }}
           github-token: ${{ github.token }}
@@ -84,7 +84,7 @@ jobs:
           stamp=$(date -u +%Y-%m-%d-%H%M)
           echo "STAMP=$stamp" >> "$GITHUB_ENV"
           scripts/ci/backup-encrypted.sh "griff-credits-backup-before-restore-$stamp.json.enc"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: griff-credits-backup-before-restore-${{ env.STAMP }}
           path: griff-credits-backup-before-restore-${{ env.STAMP }}.json.enc

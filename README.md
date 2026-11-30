@@ -75,7 +75,7 @@ restore and download steps: [SETUP.md, section 9](SETUP.md#9-turn-on-backups-wee
 
 ### 1. Run locally with the Firebase emulators (no Firebase project needed)
 
-Requires Node 20+ and Java (for the emulators).
+Requires Node 22+ and Java 21+ (for the emulators).
 
 ```bash
 npm install
