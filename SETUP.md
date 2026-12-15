@@ -171,6 +171,16 @@ Admins can also download the same report any time from the app: **Download
 report (PDF)** under the total on the Customers screen. That copy has no
 password, so keep it somewhere private.
 
+### Data export (saved in the repository)
+
+To keep a permanent copy of everything logged recently, go to **Actions →
+Export data → Run workflow**, choose how many months back (2 by default) and
+click the green **Run workflow** button. A minute or two later an Excel
+workbook and a PDF appear in the [`exports/`](exports/) folder of this
+repository. Both are locked with your **backup password**, because anyone can
+download files from a public repository. How to open them:
+[exports/README.md](exports/README.md).
+
 ### Restoring a backup
 
 Only do this if the data has actually gone wrong. It replaces **all** current

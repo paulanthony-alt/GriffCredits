@@ -61,6 +61,14 @@ describe("reportDocument", () => {
     expect(text).toContain("Oct 5, 4:00 PM");
   });
 
+  it("can describe a custom period instead of a week", () => {
+    const doc = JSON.stringify(reportDocument(buildReportData(input), { periodName: "period", historyTitle: "History by customer (this period)" }).content);
+    for (const s of ["This period's activity", "Loaded this period", "Credits out there at the start of the period", "History by customer (this period)"]) {
+      expect(doc).toContain(s);
+    }
+    expect(doc).not.toContain("this week");
+  });
+
   it("only sets a password when asked", () => {
     expect(reportDocument(buildReportData(input))).not.toHaveProperty("userPassword");
     expect(reportDocument(buildReportData(input), { password: "pw" })).toMatchObject({ userPassword: "pw", version: "1.7ext3" });

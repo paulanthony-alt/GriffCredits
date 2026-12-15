@@ -71,7 +71,9 @@ data health check that every balance matches its history. Failures open a
 GitHub issue. Restoring is a one-click workflow that first backs up the current
 data. Every week a password-protected **PDF report** (who has what, the week's
 activity, and each customer's full history) is saved too, and admins can
-download the same report from the app at any time (`src/report/`). Setup,
+download the same report from the app at any time (`src/report/`). An on-demand
+**Export data** workflow saves the last few months as a password-locked Excel
+workbook and PDF in [`exports/`](exports/). Setup,
 restore and download steps: [SETUP.md, section 9](SETUP.md#9-turn-on-backups-weekly-checks-and-weekly-reports).
 
 ## Getting started
@@ -107,6 +109,7 @@ automatically via `.github/workflows/deploy.yml`.
 | `npm run restore -- <file> --yes-replace-everything` | Replace ALL live data with a backup |
 | `npm run check:data -- [report.md]` | Check every balance against its history |
 | `npm run report -- <file.pdf>` | Write the PDF report (set `REPORT_PASSWORD` to lock it, `REPORT_TIMEZONE` for dates) |
+| `npm run export -- <folder>` | Write the locked Excel + PDF data export (`REPORT_PASSWORD` required, `EXPORT_MONTHS` defaults to 2) |
 
 ## Project layout
 
@@ -118,7 +121,7 @@ src/
   AuthContext.tsx    current user + profile
   components/        Login (PIN pad + first-time setup), Dashboard, CustomersView, StaffView, …
   future/            parked, unused code (customer self-view)
-scripts/             backup, restore, data health check and PDF report (run by GitHub Actions)
+scripts/             backup, restore, data health check, PDF report and data export (run by GitHub Actions)
 firestore.rules      security rules
 tests/               tests
 ```
