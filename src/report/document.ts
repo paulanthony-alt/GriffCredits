@@ -44,16 +44,21 @@ function descriptionCell(l: ReportLine): TableCell {
 export interface DocumentOptions {
   /** Password needed to open the PDF (AES-256). Omit for no password. */
   password?: string;
+  /** What the covered span is called: "week" (default) for the weekly report, "period" for exports. */
+  periodName?: string;
+  /** Heading of the per-customer section. */
+  historyTitle?: string;
 }
 
 export function reportDocument(data: ReportData, options: DocumentOptions = {}): TDocumentDefinitions {
   const f = dateFormatters(data.timeZone);
   const w = data.week;
+  const p = options.periodName ?? "week";
 
   const content: Content[] = [
     { text: "Griff Credits report", style: "title" },
     {
-      text: `Generated ${f.full(data.generatedAt)} (${data.timeZone}) · This week: ${f.day(data.periodStart)} – ${f.day(data.generatedAt)}`,
+      text: `Generated ${f.full(data.generatedAt)} (${data.timeZone}) · This ${p}: ${f.day(data.periodStart)} – ${f.day(data.generatedAt)}`,
       color: MUTED, fontSize: 9, margin: [0, 2, 0, 14],
     },
 
@@ -62,10 +67,10 @@ export function reportDocument(data: ReportData, options: DocumentOptions = {}):
       table: {
         widths: ["*", "auto"],
         body: [
-          ["Credits out there at the start of the week", { text: formatCredits(w.startCents), alignment: "right" }],
-          ["Loaded this week", { text: signed(w.loadedCents), alignment: "right", color: "#1f7a43" }],
-          ["Spent this week", { text: signed(-w.spentCents), alignment: "right", color: "#b3362f" }],
-          ...(w.undoCents !== 0 ? [["Undos this week", { text: signed(w.undoCents), alignment: "right" }]] : []),
+          [`Credits out there at the start of the ${p}`, { text: formatCredits(w.startCents), alignment: "right" }],
+          [`Loaded this ${p}`, { text: signed(w.loadedCents), alignment: "right", color: "#1f7a43" }],
+          [`Spent this ${p}`, { text: signed(-w.spentCents), alignment: "right", color: "#b3362f" }],
+          ...(w.undoCents !== 0 ? [[`Undos this ${p}`, { text: signed(w.undoCents), alignment: "right" }]] : []),
           [{ text: "Credits out there now", bold: true }, { text: formatCredits(w.endCents), alignment: "right", bold: true }],
           ["Customers holding credit", { text: `${data.customersWithCredit} of ${data.customerCount}`, alignment: "right" }],
         ] as TableCell[][],
@@ -91,9 +96,9 @@ export function reportDocument(data: ReportData, options: DocumentOptions = {}):
           margin: [0, 0, 0, 16],
         },
 
-    { text: "This week's activity", style: "h2", pageBreak: "before" },
+    { text: `This ${p}'s activity`, style: "h2", pageBreak: "before" },
     data.weekLines.length === 0
-      ? { text: "No loads or spends this week.", color: MUTED, margin: [0, 0, 0, 16] }
+      ? { text: `No loads or spends this ${p}.`, color: MUTED, margin: [0, 0, 0, 16] }
       : {
           table: {
             headerRows: 1,
@@ -111,7 +116,7 @@ export function reportDocument(data: ReportData, options: DocumentOptions = {}):
           margin: [0, 0, 0, 16],
         },
 
-    { text: "Full history by customer", style: "h2", pageBreak: "before" },
+    { text: options.historyTitle ?? "Full history by customer", style: "h2", pageBreak: "before" },
     ...(data.histories.length === 0
       ? [{ text: "No history yet.", color: MUTED } as Content]
       : data.histories.flatMap(({ customer, lines }): Content[] => [

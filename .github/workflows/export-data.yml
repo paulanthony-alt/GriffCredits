@@ -1,0 +1,94 @@
+name: Export data
+
+# On demand: saves everything logged in the last few months (2 by default) into
+# the exports/ folder of this repository, as an Excel workbook and a PDF.
+# Both files are locked with the BACKUP_PASSWORD secret (AES-256), because
+# anyone can download files from a public repository. See exports/README.md.
+# Run it from Actions > Export data > Run workflow.
+on:
+  workflow_dispatch:
+    inputs:
+      months:
+        description: "How many months back to include (1-24)"
+        required: true
+        default: "2"
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: database
+  cancel-in-progress: false
+
+env:
+  # Time zone for every date and time in the export.
+  REPORT_TIMEZONE: America/New_York
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Check setup
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          BACKUP_PASSWORD: ${{ secrets.BACKUP_PASSWORD }}
+          MONTHS: ${{ inputs.months }}
+        run: |
+          if ! [[ "$MONTHS" =~ ^[0-9]+$ ]] || [ "$MONTHS" -lt 1 ] || [ "$MONTHS" -gt 24 ]; then
+            echo "::error::Months must be a whole number from 1 to 24."
+            exit 1
+          fi
+          scripts/ci/prepare.sh --need-backup-password
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+
+      - name: Build the locked files
+        env:
+          REPORT_PASSWORD: ${{ secrets.BACKUP_PASSWORD }}
+          EXPORT_MONTHS: ${{ inputs.months }}
+        run: |
+          npx tsx scripts/export.ts exports | tee "$RUNNER_TEMP/export.log"
+          base=$(grep '^EXPORT_BASE=' "$RUNNER_TEMP/export.log" | cut -d= -f2-)
+          echo "BASE=$base" >> "$GITHUB_ENV"
+
+      - name: Save them to the repository
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "exports/$BASE.xlsx" "exports/$BASE.pdf"
+          if git diff --cached --quiet; then
+            echo "Nothing new to save."
+          else
+            git commit -m "Add password-protected data export ${BASE#griff-credits-}"
+            git push
+          fi
+
+      - name: Summary
+        run: |
+          {
+            echo "### 🔒 Data export saved"
+            echo "In the [exports folder](${{ github.server_url }}/${{ github.repository }}/tree/${{ github.ref_name }}/exports):"
+            echo "- \`$BASE.xlsx\` (Excel)"
+            echo "- \`$BASE.pdf\`"
+            echo
+            echo "Both open with your backup password (the \`BACKUP_PASSWORD\` secret)."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Report failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cat > "$RUNNER_TEMP/body.md" <<BODY
+          @${{ github.repository_owner }} the data export didn't finish, so nothing was saved.
+
+          Details: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+          The daily backups and weekly reports are unaffected. Close this issue once an export succeeds.
+          BODY
+          scripts/ci/issue.sh open "Data export failed" "$RUNNER_TEMP/body.md"
